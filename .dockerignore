@@ -1,5 +1,14 @@
-# Игнорировать специфические папки
-.continue/
-.cursor/
 .git/
+.github/
 .venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.DS_Store
+state/
+subscribers.txt
+tests/
