@@ -1,9 +1,14 @@
-import queue
 import threading
 
 import pytest
 
+from app.task_store import TaskStore
 from app.telegram_client import TelegramNotifier
+
+
+@pytest.fixture
+def store(tmp_path):
+    return TaskStore(str(tmp_path / "tasks.sqlite3"))
 
 
 class FakeResponse:
@@ -19,6 +24,15 @@ class FakeResponse:
 
 class StopPolling(BaseException):
     pass
+
+
+def capture_posts(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        "app.telegram_client.requests.post",
+        lambda url, data, timeout: sent.append(data) or FakeResponse(),
+    )
+    return sent
 
 
 def test_send_message_posts_to_telegram(config, monkeypatch):
@@ -50,11 +64,7 @@ def test_debug_logging_can_be_disabled(config, monkeypatch, capsys):
 
 
 def test_log_delivers_messages_to_subscribers(config, monkeypatch, capsys):
-    sent = []
-    monkeypatch.setattr(
-        "app.telegram_client.requests.post",
-        lambda url, data, timeout: sent.append(data) or FakeResponse(),
-    )
+    sent = capture_posts(monkeypatch)
     notifier = TelegramNotifier(config)
     notifier.subscribers = {"42", "43"}
 
@@ -78,46 +88,45 @@ def test_subscribers_are_loaded_and_sorted_on_save(config, tmp_path):
     assert config_path.read_text(encoding="utf-8") == "41\n42\n43\n"
 
 
-def test_handle_start_subscribes_chat(config, tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        "app.telegram_client.requests.post",
-        lambda *a, **k: FakeResponse(),
-    )
+def test_handle_start_subscribes_chat(config, store, tmp_path, monkeypatch):
+    capture_posts(monkeypatch)
     config = config.__class__(
         **{**config.__dict__, "subscribers_file": str(tmp_path / "subscribers.txt")}
     )
     notifier = TelegramNotifier(config)
 
-    notifier.handle_message("/start", "42", queue.Queue())
+    notifier.handle_message("/start", "42", store)
     assert notifier.subscribers == {"42"}
     assert "42" in (tmp_path / "subscribers.txt").read_text(encoding="utf-8")
 
-    notifier.handle_message("/start", "42", queue.Queue())
+    notifier.handle_message("/start", "42", store)
     assert notifier.subscribers == {"42"}
 
 
-def test_handle_bet_message_creates_task(config):
+def test_handle_bet_message_persists_task(config, store):
     notifier = TelegramNotifier(config)
-    task_queue = queue.Queue()
 
-    notifier.handle_message("Team1 - Team2, 1, >2.0, 1000.50", "42", task_queue)
+    notifier.handle_message("Team1 - Team2, 1, >2.0, 1000.50", "42", store)
 
-    assert task_queue.get_nowait() == {
+    leased = store.lease()
+    assert leased is not None
+    task_id, task = leased
+    assert task == {
         "match_name": "Team1 - Team2",
         "outcome": "1",
         "coef_condition": ">2.0",
         "bet_amount": 1000.5,
     }
+    store.complete(task_id)
 
 
-def test_handle_malformed_message_is_ignored(config):
+def test_handle_malformed_message_is_ignored(config, store):
     notifier = TelegramNotifier(config)
-    task_queue = queue.Queue()
-    notifier.handle_message("only,three,fields", "42", task_queue)
-    assert task_queue.empty()
+    notifier.handle_message("only,three,fields", "42", store)
+    assert store.count() == 0
 
 
-def test_poll_updates_dispatches_messages(config, monkeypatch):
+def test_poll_updates_persists_messages(config, store, monkeypatch):
     response = FakeResponse(
         {
             "result": [
@@ -140,48 +149,40 @@ def test_poll_updates_dispatches_messages(config, monkeypatch):
     monkeypatch.setattr("app.telegram_client.time.sleep", lambda seconds: None)
 
     notifier = TelegramNotifier(config)
-    task_queue = queue.Queue()
     with pytest.raises(StopPolling):
-        notifier.poll_updates(task_queue)
-    assert task_queue.get_nowait()["outcome"] == "x"
+        notifier.poll_updates(store)
+
+    leased = store.lease()
+    assert leased is not None
+    assert leased[1]["outcome"] == "x"
 
 
-def capture_posts(monkeypatch):
-    sent = []
-    monkeypatch.setattr(
-        "app.telegram_client.requests.post",
-        lambda url, data, timeout: sent.append(data) or FakeResponse(),
-    )
-    return sent
-
-
-def test_unknown_chat_cannot_subscribe_or_queue_tasks(config, monkeypatch):
+def test_unknown_chat_cannot_subscribe_or_queue_tasks(config, store, monkeypatch):
     sent = capture_posts(monkeypatch)
     notifier = TelegramNotifier(config)
-    task_queue = queue.Queue()
 
-    notifier.handle_message("/start", "999", task_queue)
-    notifier.handle_message("A, 1, 2.0, 100", "999", task_queue)
+    notifier.handle_message("/start", "999", store)
+    notifier.handle_message("A, 1, 2.0, 100", "999", store)
 
     assert notifier.subscribers == set()
-    assert task_queue.empty()
+    assert store.count() == 0
     assert all(item["text"] == "Доступ только для администраторов." for item in sent)
 
 
-def test_stop_command_requests_shutdown(config, monkeypatch):
+def test_stop_command_requests_shutdown(config, store, monkeypatch):
     capture_posts(monkeypatch)
     stop_event = threading.Event()
     notifier = TelegramNotifier(config)
 
-    notifier.handle_message("/stop", "42", queue.Queue(), stop_event)
+    notifier.handle_message("/stop", "42", store, stop_event)
 
     assert stop_event.is_set()
 
 
-def test_status_command_uses_status_callback(config, monkeypatch):
+def test_status_command_uses_status_callback(config, store, monkeypatch):
     sent = capture_posts(monkeypatch)
     notifier = TelegramNotifier(config, status_callback=lambda: "очередь: 3")
 
-    notifier.handle_message("/status", "42", queue.Queue())
+    notifier.handle_message("/status", "42", store)
 
     assert sent[-1]["text"] == "очередь: 3"

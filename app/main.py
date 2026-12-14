@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import logging
-import queue
 import threading
 
 from .browser import BrowserController
 from .config import Config, ConfigurationError
 from .ocr import create_mistral_client
+from .task_store import TaskStore
 from .telegram_client import TelegramNotifier
 from .worker import Worker
 
@@ -33,7 +33,7 @@ def main() -> None:
 
     def status() -> str:
         return (
-            f"В очереди задач: {task_queue.qsize()}; "
+            f"В очереди задач: {store.count()}; "
             f"подписчиков: {len(notifier.subscribers)}; "
             f"готов к работе: {'да' if worker.ready.is_set() else 'нет'}"
         )
@@ -41,22 +41,25 @@ def main() -> None:
     notifier = TelegramNotifier(config, status_callback=status)
     notifier.load_subscribers()
 
-    task_queue: queue.Queue = queue.Queue()
-    worker = Worker(config, notifier, BrowserController(config, notifier))
+    store = TaskStore(config.tasks_db_path)
+    recovered = store.recover()
+    worker = Worker(config, notifier, BrowserController(config, notifier), store)
 
     threading.Thread(
         target=notifier.poll_updates,
-        args=(task_queue, stop_event),
+        args=(store, stop_event),
         name="telegram-poller",
         daemon=True,
     ).start()
     threading.Thread(
         target=worker.run,
-        args=(task_queue, stop_event),
+        args=(stop_event,),
         name="bet-worker",
         daemon=True,
     ).start()
 
+    if recovered:
+        notifier.log(f"Восстановлено задач после перезапуска: {recovered}.")
     notifier.log("🤖 Бот запущен! Очередь задач активна. Команды: /status, /stop")
     try:
         stop_event.wait()

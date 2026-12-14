@@ -22,6 +22,7 @@ def env(monkeypatch):
         "SUBSCRIBERS_FILE",
         "OCR_PROVIDER",
         "GUI_LAYOUT",
+        "TASKS_DB_PATH",
     ]:
         monkeypatch.delenv(name, raising=False)
     for name, value in REQUIRED.items():
@@ -45,6 +46,7 @@ def test_from_env_applies_defaults(env):
     assert config.debug_logging is True
     assert config.ocr_provider == "mistral"
     assert config.subscribers_file == "subscribers.txt"
+    assert config.tasks_db_path == "state/tasks.sqlite3"
     assert config.mistral_api_key is None
 
 
@@ -64,8 +66,10 @@ def test_from_env_parses_optional_values(env):
     env.setenv("OCR_PROVIDER", "none")
     env.setenv("MISTRAL_API_KEY", "key")
     env.setenv("SUBSCRIBERS_FILE", "state/subscribers.txt")
+    env.setenv("TASKS_DB_PATH", "state/custom.sqlite3")
     config = Config.from_env()
     assert config.debug_logging is False
     assert config.ocr_provider == "none"
     assert config.mistral_api_key == "key"
     assert config.subscribers_file == "state/subscribers.txt"
+    assert config.tasks_db_path == "state/custom.sqlite3"

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import queue
 import threading
 import time
 from typing import Callable
@@ -11,6 +10,7 @@ from typing import Callable
 import requests
 
 from .config import Config
+from .task_store import TaskStore
 
 
 class TelegramNotifier:
@@ -71,7 +71,7 @@ class TelegramNotifier:
         self,
         text: str,
         chat_id: str,
-        task_queue: queue.Queue,
+        store: TaskStore,
         stop_event: threading.Event | None = None,
     ) -> None:
         """Process a single Telegram message from an administrator."""
@@ -113,15 +113,15 @@ class TelegramNotifier:
         except ValueError:
             return
 
-        task_queue.put(task)
+        store.add(task)
         self.log(f"Ставка '{parts[1]}' принята в очередь.")
 
     def poll_updates(
         self,
-        task_queue: queue.Queue,
+        store: TaskStore,
         stop_event: threading.Event | None = None,
     ) -> None:
-        """Continuously poll Telegram and dispatch messages to ``task_queue``."""
+        """Continuously poll Telegram and persist incoming tasks in ``store``."""
         offset = None
         while stop_event is None or not stop_event.is_set():
             try:
@@ -137,7 +137,7 @@ class TelegramNotifier:
                     if not text:
                         continue
                     chat_id = str(message["chat"]["id"])
-                    self.handle_message(text, chat_id, task_queue, stop_event)
+                    self.handle_message(text, chat_id, store, stop_event)
             except Exception as exc:
                 print(f"Ошибка обновлений: {exc}")
                 time.sleep(5)

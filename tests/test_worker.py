@@ -1,7 +1,14 @@
-import queue
 import threading
 
+import pytest
+
 import app.worker as worker
+from app.task_store import TaskStore
+
+
+@pytest.fixture
+def store(tmp_path):
+    return TaskStore(str(tmp_path / "tasks.sqlite3"))
 
 
 class DummyNotifier:
@@ -29,16 +36,17 @@ class DummyBrowser:
         self.steps.append("login")
 
 
-def test_setup_failure_stops_worker(config):
+def test_setup_failure_stops_worker(config, store):
     notifier = DummyNotifier()
-    worker_instance = worker.Worker(config, notifier, DummyBrowser(fail=True))
+    worker_instance = worker.Worker(config, notifier, DummyBrowser(fail=True), store)
 
-    worker_instance.run(queue.Queue())
+    worker_instance.run()
 
     assert "FATAL_SETUP_ERROR" in notifier.messages[-1]
+    assert not worker_instance.ready.is_set()
 
 
-def test_worker_processes_tasks_and_marks_them_done(config, monkeypatch):
+def test_worker_processes_tasks_and_marks_them_done(config, store, monkeypatch):
     processed = []
     stop = threading.Event()
     monkeypatch.setattr(
@@ -48,11 +56,25 @@ def test_worker_processes_tasks_and_marks_them_done(config, monkeypatch):
     )
     notifier = DummyNotifier()
     browser = DummyBrowser()
-    task_queue = queue.Queue()
-    task_queue.put({"outcome": "1"})
+    store.add({"outcome": "1"})
 
-    worker.Worker(config, notifier, browser).run(task_queue, stop)
+    worker.Worker(config, notifier, browser, store).run(stop)
 
     assert browser.steps == ["navigate", "popups", "login"]
     assert processed == [{"outcome": "1"}]
-    assert task_queue.unfinished_tasks == 0
+    assert store.count() == 0
+
+
+def test_failed_task_returns_to_queue(config, store, monkeypatch):
+    stop = threading.Event()
+
+    def failing_process(task, notifier, layout):
+        stop.set()
+        raise RuntimeError("bet failed")
+
+    monkeypatch.setattr(worker, "process_bet", failing_process)
+    store.add({"outcome": "x"})
+
+    worker.Worker(config, DummyNotifier(), DummyBrowser(), store).run(stop)
+
+    assert store.count() == 1

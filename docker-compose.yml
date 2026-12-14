@@ -9,6 +9,7 @@ services:
     environment:
       # Keep runtime state outside the container filesystem.
       SUBSCRIBERS_FILE: /app/state/subscribers.txt
+      TASKS_DB_PATH: /app/state/tasks.sqlite3
     volumes:
       - ./state:/app/state
     ports:

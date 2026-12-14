@@ -36,6 +36,7 @@ class Config:
     ocr_provider: str = "mistral"
     debug_logging: bool = True
     subscribers_file: str = "subscribers.txt"
+    tasks_db_path: str = "state/tasks.sqlite3"
 
     @property
     def telegram_base_url(self) -> str:
@@ -77,4 +78,5 @@ class Config:
             ocr_provider=os.environ.get("OCR_PROVIDER", "mistral"),
             debug_logging=_env_bool("DEBUG_LOGGING", default=True),
             subscribers_file=os.environ.get("SUBSCRIBERS_FILE", "subscribers.txt"),
+            tasks_db_path=os.environ.get("TASKS_DB_PATH", "state/tasks.sqlite3"),
         )
