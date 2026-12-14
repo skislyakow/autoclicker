@@ -1,9 +1,10 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-echo "Создаю пустой .Xauthority файл..."
-# Создаем пустой файл .Xauthority в домашней директории пользователя root
+export DISPLAY=:99
+
+# pyautogui expects an X authority file to exist.
 touch /root/.Xauthority
-# Устанавливаем правильные права доступа для файла (только владелец может читать/писать)
 chmod 600 /root/.Xauthority
 
 echo "Запускаю Xvfb..."
@@ -18,16 +19,11 @@ echo "Запускаю x11vnc..."
 x11vnc -display :99 -forever -nopw -listen 0.0.0.0 -xkb -cursor arrow &
 sleep 3
 
-echo "Запускаю xterm для теста..."
-xterm &
-sleep 2
-
 echo "Запускаю Firefox..."
 firefox &
 sleep 10
 
 echo "Запускаю бота..."
-python3 app/bot.py
-
-# Держим контейнер активным
-tail -f /dev/null
+# exec keeps the container alive exactly as long as the bot runs, so a crash
+# is visible and can be restarted by Docker's restart policy.
+exec python3 -m app.main

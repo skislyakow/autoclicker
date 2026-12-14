@@ -1,9 +1,20 @@
+# Telegram API
+requests>=2.31.0
+
+# GUI automation
+pyautogui>=0.9.54
+pynput>=1.7.1
+
+# Computer vision helpers (reserved for the OCR implementation)
+opencv-python>=4.9.0
+numpy>=1.24.0
+Pillow>=10.0.0
+pytesseract>=0.3.10
+
+# Utilities
+pyperclip>=1.8.2
+python-dotenv>=1.0.0
+
+# OCR provider
 mistralai==1.5.2
-pydantic>=2.0.0 # Требуется для mistralai
-requests
-pyautogui
-opencv-python
-numpy
-Pillow
-pytesseract
-pyperclip
+pydantic>=2.0.0  # required by mistralai
