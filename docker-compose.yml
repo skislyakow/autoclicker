@@ -12,6 +12,6 @@ services:
     volumes:
       - ./state:/app/state
     ports:
-      # VNC desktop: connect to localhost:5900 to watch the automation.
-      - "5900:5900"
+      # VNC desktop: only expose it on the host loopback interface.
+      - "127.0.0.1:5900:5900"
     restart: unless-stopped
