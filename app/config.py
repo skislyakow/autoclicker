@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
+
+from .layout import LayoutConfig
 
 
 class ConfigurationError(RuntimeError):
@@ -29,6 +31,7 @@ class Config:
     browser_auth_login: str
     browser_auth_password: str
     admin_chat_ids: frozenset[str] = frozenset()
+    layout: LayoutConfig = field(default_factory=LayoutConfig)
     mistral_api_key: str | None = None
     ocr_provider: str = "mistral"
     debug_logging: bool = True
@@ -69,6 +72,7 @@ class Config:
                 for part in os.environ["TELEGRAM_ADMIN_IDS"].split(",")
                 if part.strip()
             ),
+            layout=LayoutConfig.from_env(),
             mistral_api_key=os.environ.get("MISTRAL_API_KEY") or None,
             ocr_provider=os.environ.get("OCR_PROVIDER", "mistral"),
             debug_logging=_env_bool("DEBUG_LOGGING", default=True),

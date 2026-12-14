@@ -21,6 +21,7 @@ def env(monkeypatch):
         "DEBUG_LOGGING",
         "SUBSCRIBERS_FILE",
         "OCR_PROVIDER",
+        "GUI_LAYOUT",
     ]:
         monkeypatch.delenv(name, raising=False)
     for name, value in REQUIRED.items():
@@ -45,6 +46,11 @@ def test_from_env_applies_defaults(env):
     assert config.ocr_provider == "mistral"
     assert config.subscribers_file == "subscribers.txt"
     assert config.mistral_api_key is None
+
+
+def test_from_env_loads_layout_override(env):
+    env.setenv("GUI_LAYOUT", '{"main_page_pixel": [1, 2]}')
+    assert Config.from_env().layout.main_page_pixel == (1, 2)
 
 
 def test_from_env_reports_missing_variable(env):

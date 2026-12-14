@@ -1,6 +1,7 @@
 import pytest
 
 import app.betting as betting
+from app.layout import LayoutConfig
 
 
 class DummyNotifier:
@@ -60,6 +61,17 @@ def test_complex_outcome_uses_search_helper(monkeypatch, gui_calls):
 
     assert ("click", (277, 526)) in gui_calls
     assert any("успешно размещена" in msg for msg in notifier.messages)
+
+
+def test_custom_layout_is_used(monkeypatch, gui_calls):
+    monkeypatch.setattr(betting, "do_bet_placement", lambda *args: True)
+    layout = LayoutConfig(predefined_outcomes={"1": (100, 200)}, reset_click=(5, 6))
+    notifier = DummyNotifier()
+
+    betting.process_bet(make_task(), notifier, layout)
+
+    assert ("click", (100, 200)) in gui_calls
+    assert ("click", (5, 6)) in gui_calls
 
 
 def test_placeholder_helpers_keep_original_contract():

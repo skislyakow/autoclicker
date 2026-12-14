@@ -47,7 +47,7 @@ class Worker:
             try:
                 task = task_queue.get()
                 try:
-                    process_bet(task, self.notifier)
+                    process_bet(task, self.notifier, self.config.layout)
                 except Exception as exc:
                     self.notifier.log(f"[WORKER_ERROR] Критическая ошибка: {exc}")
                 finally:

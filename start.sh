@@ -8,7 +8,7 @@ touch /root/.Xauthority
 chmod 600 /root/.Xauthority
 
 echo "Запускаю Xvfb..."
-Xvfb :99 -screen 0 1280x720x24 -ac &
+Xvfb :99 -screen 0 "${XVFB_SCREEN:-1280x720x24}" -ac &
 sleep 3
 
 echo "Запускаю fluxbox..."

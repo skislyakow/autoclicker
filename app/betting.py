@@ -8,9 +8,8 @@ They keep their previous return values so the rest of the flow is unchanged.
 from __future__ import annotations
 
 from . import gui
+from .layout import LayoutConfig
 from .telegram_client import TelegramNotifier
-
-PREDEFINED_OUTCOMES = {"1": (483, 570), "x": (543, 570), "2": (606, 570)}
 
 
 # --- TODO: restore these implementations -----------------------------------
@@ -37,8 +36,13 @@ def do_bet_placement(outcome, coef_condition, bet_amount) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def process_bet(task: dict, notifier: TelegramNotifier) -> None:
-    """Execute one queued bet task."""
+def process_bet(
+    task: dict,
+    notifier: TelegramNotifier,
+    layout: LayoutConfig | None = None,
+) -> None:
+    """Execute one queued bet task using the supplied screen layout."""
+    layout = layout or LayoutConfig()
     match_name = task["match_name"]
     outcome = task["outcome"]
     coef_condition = task["coef_condition"]
@@ -48,15 +52,20 @@ def process_bet(task: dict, notifier: TelegramNotifier) -> None:
     find_match(match_name)
 
     outcome_lower = outcome.strip().lower()
-    if outcome_lower not in PREDEFINED_OUTCOMES:
-        gui.click(277, 526)
+    predefined = layout.predefined_outcomes
+    if outcome_lower not in predefined:
+        gui.click(*layout.complex_extra_click)
         gui.wait(5)
 
     clicked = False
-    if outcome_lower in PREDEFINED_OUTCOMES:
-        gui.click(*PREDEFINED_OUTCOMES[outcome_lower])
+    if outcome_lower in predefined:
+        gui.click(*predefined[outcome_lower])
         clicked = True
-    elif find_complex_outcome_and_click(outcome.strip(), 7, (206, 151, 958, 641)):
+    elif find_complex_outcome_and_click(
+        outcome.strip(),
+        layout.complex_outcome_scrolls,
+        layout.complex_outcome_region,
+    ):
         clicked = True
 
     if clicked and do_bet_placement(outcome, coef_condition, bet_amount):
@@ -64,5 +73,5 @@ def process_bet(task: dict, notifier: TelegramNotifier) -> None:
     else:
         notifier.log("Не удалось разместить ставку.")
 
-    gui.click(70, 142)
+    gui.click(*layout.reset_click)
     gui.wait(3)

@@ -44,7 +44,7 @@ def test_worker_processes_tasks_and_marks_them_done(config, monkeypatch):
     monkeypatch.setattr(
         worker,
         "process_bet",
-        lambda task, notifier: (processed.append(task), stop.set()),
+        lambda task, notifier, layout: (processed.append(task), stop.set()),
     )
     notifier = DummyNotifier()
     browser = DummyBrowser()
