@@ -43,6 +43,9 @@ class Worker:
             self.notifier.log(
                 f"[FATAL_SETUP_ERROR] Ошибка при настройке: {exc}. Worker не будет работать."
             )
+            # Let main() exit so Docker's restart policy can start a fresh container.
+            if stop_event is not None:
+                stop_event.set()
             return
 
         while stop_event is None or not stop_event.is_set():

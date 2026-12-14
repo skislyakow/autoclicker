@@ -38,12 +38,14 @@ class DummyBrowser:
 
 def test_setup_failure_stops_worker(config, store):
     notifier = DummyNotifier()
+    stop = threading.Event()
     worker_instance = worker.Worker(config, notifier, DummyBrowser(fail=True), store)
 
-    worker_instance.run()
+    worker_instance.run(stop)
 
     assert "FATAL_SETUP_ERROR" in notifier.messages[-1]
     assert not worker_instance.ready.is_set()
+    assert stop.is_set()
 
 
 def test_worker_processes_tasks_and_marks_them_done(config, store, monkeypatch):
