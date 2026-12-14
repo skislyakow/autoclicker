@@ -70,7 +70,7 @@ docker compose up -d --build
 
 ## Локальный запуск
 
-Требуются Python 3.11+ и системные зависимости (`Xvfb`, `firefox`, `tesseract-ocr`).
+Требуются Python 3.11+ и системные зависимости (`Xvfb`, `firefox`).
 
 ```bash
 python -m venv .venv

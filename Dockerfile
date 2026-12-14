@@ -12,7 +12,6 @@ RUN apt-get update \
         x11vnc \
         xterm \
         firefox-esr \
-        tesseract-ocr \
         xauth \
         libgl1 \
         libglib2.0-0 \
