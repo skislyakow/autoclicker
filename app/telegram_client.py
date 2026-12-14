@@ -123,6 +123,7 @@ class TelegramNotifier:
     ) -> None:
         """Continuously poll Telegram and persist incoming tasks in ``store``."""
         offset = None
+        error_delay = 5
         while stop_event is None or not stop_event.is_set():
             try:
                 response = requests.get(
@@ -138,6 +139,11 @@ class TelegramNotifier:
                         continue
                     chat_id = str(message["chat"]["id"])
                     self.handle_message(text, chat_id, store, stop_event)
+                error_delay = 5
             except Exception as exc:
                 print(f"Ошибка обновлений: {exc}")
-                time.sleep(5)
+                if stop_event is not None:
+                    stop_event.wait(error_delay)
+                else:
+                    time.sleep(error_delay)
+                error_delay = min(error_delay * 2, 60)

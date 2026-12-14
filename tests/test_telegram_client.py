@@ -157,6 +157,27 @@ def test_poll_updates_persists_messages(config, store, monkeypatch):
     assert leased[1]["outcome"] == "x"
 
 
+def test_polling_errors_back_off_exponentially(config, store, monkeypatch):
+    attempts = []
+
+    def fake_get(*args, **kwargs):
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise RuntimeError("network down")
+        raise StopPolling()
+
+    delays = []
+    monkeypatch.setattr("app.telegram_client.requests.get", fake_get)
+    monkeypatch.setattr(
+        "app.telegram_client.time.sleep", lambda seconds: delays.append(seconds)
+    )
+
+    with pytest.raises(StopPolling):
+        TelegramNotifier(config).poll_updates(store)
+
+    assert delays == [5, 10]
+
+
 def test_unknown_chat_cannot_subscribe_or_queue_tasks(config, store, monkeypatch):
     sent = capture_posts(monkeypatch)
     notifier = TelegramNotifier(config)
