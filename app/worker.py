@@ -21,11 +21,13 @@ class Worker:
         self.config = config
         self.notifier = notifier
         self.browser = browser
+        self.ready = threading.Event()
 
     def setup(self) -> None:
         self.browser.open_browser_and_navigate()
         self.browser.close_initial_popups()
         self.browser.do_login()
+        self.ready.set()
         self.notifier.log("Бот готов к работе.")
 
     def run(

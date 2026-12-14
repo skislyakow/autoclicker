@@ -28,6 +28,7 @@ class Config:
     bookmaker_password: str
     browser_auth_login: str
     browser_auth_password: str
+    admin_chat_ids: frozenset[str] = frozenset()
     mistral_api_key: str | None = None
     ocr_provider: str = "mistral"
     debug_logging: bool = True
@@ -47,6 +48,7 @@ class Config:
             "BOOKMAKER_PASSWORD": "пароль для входа на сайт",
             "BROWSER_AUTH_LOGIN": "логин браузерной сессии",
             "BROWSER_AUTH_PASSWORD": "пароль браузерной сессии",
+            "TELEGRAM_ADMIN_IDS": "список администраторов (chat_id через запятую)",
         }
         missing = [name for name in mandatory if not os.environ.get(name)]
         if missing:
@@ -62,6 +64,11 @@ class Config:
             bookmaker_password=os.environ["BOOKMAKER_PASSWORD"],
             browser_auth_login=os.environ["BROWSER_AUTH_LOGIN"],
             browser_auth_password=os.environ["BROWSER_AUTH_PASSWORD"],
+            admin_chat_ids=frozenset(
+                part.strip()
+                for part in os.environ["TELEGRAM_ADMIN_IDS"].split(",")
+                if part.strip()
+            ),
             mistral_api_key=os.environ.get("MISTRAL_API_KEY") or None,
             ocr_provider=os.environ.get("OCR_PROVIDER", "mistral"),
             debug_logging=_env_bool("DEBUG_LOGGING", default=True),

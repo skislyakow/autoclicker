@@ -8,13 +8,20 @@ REQUIRED = {
     "BOOKMAKER_PASSWORD": "password",
     "BROWSER_AUTH_LOGIN": "login",
     "BROWSER_AUTH_PASSWORD": "secret",
+    "TELEGRAM_ADMIN_IDS": "42, 43",
 }
 
 
 @pytest.fixture
 def env(monkeypatch):
     monkeypatch.setattr("app.config.load_dotenv", lambda: None)
-    for name in [*REQUIRED, "MISTRAL_API_KEY", "DEBUG_LOGGING", "SUBSCRIBERS_FILE", "OCR_PROVIDER"]:
+    for name in [
+        *REQUIRED,
+        "MISTRAL_API_KEY",
+        "DEBUG_LOGGING",
+        "SUBSCRIBERS_FILE",
+        "OCR_PROVIDER",
+    ]:
         monkeypatch.delenv(name, raising=False)
     for name, value in REQUIRED.items():
         monkeypatch.setenv(name, value)
@@ -29,6 +36,7 @@ def test_from_env_reads_mandatory_values(env):
     assert config.bookmaker_password == "password"
     assert config.browser_auth_login == "login"
     assert config.browser_auth_password == "secret"
+    assert config.admin_chat_ids == frozenset({"42", "43"})
 
 
 def test_from_env_applies_defaults(env):

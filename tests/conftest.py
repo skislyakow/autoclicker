@@ -11,4 +11,5 @@ def config() -> Config:
         bookmaker_password="test-password",
         browser_auth_login="test-login",
         browser_auth_password="test-secret",
+        admin_chat_ids=frozenset({"42"}),
     )

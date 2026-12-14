@@ -6,6 +6,7 @@ import os
 import queue
 import threading
 import time
+from typing import Callable
 
 import requests
 
@@ -15,9 +16,14 @@ from .config import Config
 class TelegramNotifier:
     """Sends logs to subscribers and turns incoming messages into tasks."""
 
-    def __init__(self, config: Config):
+    def __init__(
+        self,
+        config: Config,
+        status_callback: Callable[[], str] | None = None,
+    ):
         self.config = config
         self.subscribers: set[str] = set()
+        self.status_callback = status_callback
 
     # --- subscriber storage -------------------------------------------------
     def load_subscribers(self) -> None:
@@ -55,15 +61,42 @@ class TelegramNotifier:
             self.send_message(chat_id, text)
 
     # --- incoming messages ---------------------------------------------------
+    def _is_admin(self, chat_id: str) -> bool:
+        return chat_id in self.config.admin_chat_ids
+
+    def _reject(self, chat_id: str) -> None:
+        self.send_message(chat_id, "Доступ только для администраторов.")
+
     def handle_message(
-        self, text: str, chat_id: str, task_queue: queue.Queue
+        self,
+        text: str,
+        chat_id: str,
+        task_queue: queue.Queue,
+        stop_event: threading.Event | None = None,
     ) -> None:
-        """Process a single Telegram message."""
-        if text.lower() == "/start":
+        """Process a single Telegram message from an administrator."""
+        if not self._is_admin(chat_id):
+            self._reject(chat_id)
+            return
+
+        command = text.strip().lower()
+        if command == "/start":
             if chat_id not in self.subscribers:
                 self.subscribers.add(chat_id)
                 self.save_subscribers()
                 self.send_message(chat_id, "Вы подписались на логи бота!")
+            return
+
+        if command == "/stop":
+            self.log(f"Запрос на остановку от {chat_id}.")
+            self.send_message(chat_id, "Остановка бота запрошена.")
+            if stop_event is not None:
+                stop_event.set()
+            return
+
+        if command == "/status":
+            status = self.status_callback() if self.status_callback else "нет данных"
+            self.send_message(chat_id, status)
             return
 
         parts = [part.strip() for part in text.split(",")]
@@ -104,7 +137,7 @@ class TelegramNotifier:
                     if not text:
                         continue
                     chat_id = str(message["chat"]["id"])
-                    self.handle_message(text, chat_id, task_queue)
+                    self.handle_message(text, chat_id, task_queue, stop_event)
             except Exception as exc:
                 print(f"Ошибка обновлений: {exc}")
                 time.sleep(5)

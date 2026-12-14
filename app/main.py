@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import queue
 import threading
-import time
 
 from .browser import BrowserController
 from .config import Config, ConfigurationError
@@ -30,7 +29,16 @@ def main() -> None:
         print(f"[CRITICAL_ERROR] Не удалось инициализировать Mistral AI client: {exc}.")
         raise SystemExit(1) from exc
 
-    notifier = TelegramNotifier(config)
+    stop_event = threading.Event()
+
+    def status() -> str:
+        return (
+            f"В очереди задач: {task_queue.qsize()}; "
+            f"подписчиков: {len(notifier.subscribers)}; "
+            f"готов к работе: {'да' if worker.ready.is_set() else 'нет'}"
+        )
+
+    notifier = TelegramNotifier(config, status_callback=status)
     notifier.load_subscribers()
 
     task_queue: queue.Queue = queue.Queue()
@@ -38,23 +46,24 @@ def main() -> None:
 
     threading.Thread(
         target=notifier.poll_updates,
-        args=(task_queue,),
+        args=(task_queue, stop_event),
         name="telegram-poller",
         daemon=True,
     ).start()
     threading.Thread(
         target=worker.run,
-        args=(task_queue,),
+        args=(task_queue, stop_event),
         name="bet-worker",
         daemon=True,
     ).start()
 
-    notifier.log("🤖 Бот запущен! Очередь задач активна.")
+    notifier.log("🤖 Бот запущен! Очередь задач активна. Команды: /status, /stop")
     try:
-        while True:
-            time.sleep(60)
+        stop_event.wait()
     except KeyboardInterrupt:
-        notifier.log("Остановка бота.")
+        stop_event.set()
+        notifier.log("Остановка по Ctrl+C.")
+    notifier.log("Остановка бота.")
 
 
 if __name__ == "__main__":
