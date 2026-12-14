@@ -1,0 +1,140 @@
+# autoclicker
+
+[![tests](https://github.com/skislyakow/autoclicker/actions/workflows/tests.yml/badge.svg)](https://github.com/skislyakow/autoclicker/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-blue?logo=python&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![GitHub last commit](https://img.shields.io/github/last-commit/skislyakow/autoclicker)
+![GitHub repo size](https://img.shields.io/github/repo-size/skislyakow/autoclicker)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+Telegram-управляемый бот для автоматизации действий в браузере через `pyautogui`.
+Работает в Docker-контейнере с виртуальным дисплеем (Xvfb) и VNC, поэтому
+графический интерфейс можно наблюдать извне.
+
+> ⚠️ **Важно.** Проект предназначен для обучения и автоматизации тестовых
+> сценариев. Используйте его только там, где это разрешено правилами сайта и
+> законодательством. Автор не несёт ответственности за использование бота.
+
+## Возможности
+
+- Приём команд через Telegram long polling: `/start` для подписки на логи и
+  сообщение вида `матч, исход, условие коэффициента, сумма` для постановки задачи.
+- Очередь задач (producer/consumer): получение сообщений и обработка ставок
+  работают в отдельных потоках.
+- Логирование в консоль и всем подписчикам, включая debug-режим.
+- Готовый `Dockerfile` и `docker-compose.yml`: Xvfb, fluxbox, Firefox, x11vnc.
+- Конфигурация полностью вынесена в переменные окружения (`.env`).
+
+## Структура
+
+```text
+.
+├── app/
+│   ├── main.py              # точка входа: python -m app.main
+│   ├── config.py            # конфигурация из окружения
+│   ├── telegram_client.py   # polling, отправка логов, подписчики
+│   ├── browser.py           # запуск браузера и вход на сайт
+│   ├── betting.py           # обработка ставок (пока заглушки)
+│   ├── worker.py            # поток-потребитель очереди
+│   ├── gui.py               # обёртки над pyautogui
+│   ├── ocr.py               # инициализация Mistral-клиента
+│   └── find_coordinate.py   # утилита для поиска координат курсора
+├── tests/                   # юнит-тесты (pytest)
+├── .github/workflows/       # CI: прогон тестов
+├── .env.example             # шаблон переменных окружения
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── requirements-dev.txt
+├── start.sh
+└── LICENSE
+```
+
+## Быстрый старт (Docker)
+
+```bash
+cp .env.example .env
+# Отредактируйте .env: заполните токен бота и данные для входа
+docker compose up -d --build
+```
+
+Наблюдать за рабочим столом можно через VNC: `localhost:5900` (без пароля —
+только для локальной отладки!). Список подписчиков сохраняется в `./state/subscribers.txt`.
+
+Остановка: `docker compose down`.
+
+## Локальный запуск
+
+Требуются Python 3.11+ и системные зависимости (`Xvfb`, `firefox`, `tesseract-ocr`).
+
+```bash
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt -r requirements-dev.txt
+cp .env.example .env
+python -m app.main
+```
+
+### Формат команды
+
+```text
+Реал Мадрид - Барселона, 1, >2.0, 1000.50
+```
+
+Поля через запятую: название матча, исход (`1`, `x`, `2` или произвольный
+вариант), условие коэффициента, сумма (разделитель — точка).
+
+### Утилита координат
+
+```bash
+python -m app.find_coordinate
+```
+
+`Ctrl+Shift+R` — вывести текущие координаты курсора, `Ctrl+Shift+Q` — выйти.
+
+## Переменные окружения
+
+| Переменная | Назначение | Обязательно |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Токен бота от @BotFather | да |
+| `BOOKMAKER_PHONE` | Телефон для входа на сайт | да |
+| `BOOKMAKER_PASSWORD` | Пароль для входа на сайт | да |
+| `BROWSER_AUTH_LOGIN` | Логин сессии, вводимый в адресной строке браузера | да |
+| `BROWSER_AUTH_PASSWORD` | Пароль сессии | да |
+| `MISTRAL_API_KEY` | Ключ Mistral AI (для будущего OCR) | при `OCR_PROVIDER=mistral` |
+| `OCR_PROVIDER` | Провайдер OCR, по умолчанию `mistral` | нет |
+| `DEBUG_LOGGING` | Отладочные сообщения в логах (`true`/`false`) | нет |
+| `SUBSCRIBERS_FILE` | Путь к файлу подписчиков | нет |
+
+## Тесты
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q
+```
+
+Тесты не требуют реального браузера, экрана или токенов: GUI-вызовы и сетевые
+запросы подменяются заглушками. CI выполняет тот же прогон на Python 3.11/3.12.
+
+## Известные ограничения
+
+- Функции `find_match`, `find_complex_outcome_and_click`, `find_bet_input_coords`
+  и `do_bet_placement` в `app/betting.py` остаются заглушками: реальная ставка
+  не отправляется. Это состояние унаследовано от предыдущей версии проекта.
+- Координаты привязаны к разрешению `1280x720`, заданному в `start.sh`.
+- OCR на базе Mistral пока только инициализируется, распознавание не реализовано.
+- Команды может отправить любой пользователь, написавший боту; белый список
+  администраторов пока не реализован.
+
+## Безопасность
+
+Ранее в публичной истории репозитория (`app/bot.py` до рефакторинга) содержались
+реальные учётные данные и сессионные строки. **Считайте их скомпрометированными
+и ротируйте.** Удаление секретов из актуальной версии кода не удаляет их из
+истории коммитов: при необходимости историю можно очистить с помощью
+`git filter-repo`/BFG с последующим force-push (требует согласования со всеми
+участниками).
+
+## Лицензия
+
+[MIT](LICENSE)
